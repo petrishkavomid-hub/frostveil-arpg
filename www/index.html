@@ -16,21 +16,27 @@
       <h1 class="game-title">FROSTVEIL</h1>
       <div class="game-subtitle">RUNE HUNTER</div>
 
+      <div class="class-picker">
+        <button class="class-btn active" data-class="warrior">⚔️ Воин</button>
+        <button class="class-btn" data-class="mage">🔮 Маг</button>
+        <button class="class-btn" data-class="hunter">🏹 Охотник</button>
+      </div>
+
       <button id="btn-play" class="btn-primary">ИГРАТЬ</button>
 
       <a href="https://t.me" target="_blank" class="btn-tg">
         <span>Наш ТГК • Новости и идеи</span>
       </a>
 
-      <div class="version-tag">v<span id="current-ver">1.0.0</span></div>
+      <div class="version-tag">v<span id="current-ver">1.1.0</span> • Рекорд: <span id="best-wave">1</span> этаж</div>
     </div>
   </div>
 
   <div id="update-modal" class="overlay">
     <div class="menu-card update-card">
       <div class="studio-badge">ДОСТУПНО ОБНОВЛЕНИЕ</div>
-      <h2 id="update-title">Версия 1.1.0</h2>
-      <p id="update-notes">Новые руны, враги и улучшения!</p>
+      <h2 id="update-title">Версия 1.2.0</h2>
+      <p id="update-notes">Новое обновление!</p>
       <a id="btn-download-update" href="https://github.com" target="_blank" class="btn-primary">
         ОБНОВИТЬ ИГРУ
       </a>
@@ -58,21 +64,21 @@
 
       <div class="hud-actions">
         <button id="btn-potion" class="hud-btn potion-btn">🧪 <span id="potions-count">3</span></button>
-        <button id="btn-bag" class="hud-btn">🎒 Лут</button>
+        <button id="btn-bag" class="hud-btn">⚒️ Герой</button>
         <button id="btn-pause" class="hud-btn">⏸</button>
       </div>
     </div>
 
     <div class="runes-guide">
-      <div class="rune-chip"><span>—</span> Рывок тени (15 MP)</div>
-      <div class="rune-chip"><span>◯</span> Ледяная нова (30 MP)</div>
-      <div class="rune-chip"><span>V</span> Удар молнии (25 MP)</div>
+      <div class="rune-chip"><span>—</span> Рывок (15 MP)</div>
+      <div class="rune-chip"><span>◯</span> Нова (30 MP)</div>
+      <div class="rune-chip"><span>V</span> Молния (25 MP)</div>
     </div>
   </div>
 
   <div id="bag-modal" class="overlay">
     <div class="menu-card bag-card">
-      <h2>СНАРЯЖЕНИЕ</h2>
+      <h2>ГЕРОЙ И КУЗНИЦА</h2>
       <div class="equip-grid">
         <div class="equip-slot">
           <small>ОРУЖИЕ</small>
@@ -87,6 +93,11 @@
           <div id="eq-ring" class="item-name rarity-common">Осколок льда (+10% CRIT)</div>
         </div>
       </div>
+      <div class="shop-grid">
+        <button id="upg-atk" class="shop-btn">⚔️ +5 Урон (50 G)</button>
+        <button id="upg-hp" class="shop-btn">❤️ +25 HP (50 G)</button>
+        <button id="buy-chest" class="shop-btn chest-btn">🎁 Сундук лута (100 G)</button>
+      </div>
       <div class="total-stats" id="total-stats-text">Урон: 14 | Крит: 10% | Макс HP: 120</div>
       <button id="btn-close-bag" class="btn-primary">ЗАКРЫТЬ</button>
     </div>
@@ -95,7 +106,7 @@
   <div id="pause-modal" class="overlay">
     <div class="menu-card">
       <h2 id="pause-title">ПАУЗА</h2>
-      <p id="pause-desc">Игра на паузе</p>
+      <p id="pause-desc">Прогресс сохранён</p>
       <button id="btn-resume" class="btn-primary">ПРОДОЛЖИТЬ</button>
       <a href="https://t.me" target="_blank" class="btn-tg">
         <span>Подписаться на Stealth Interactive</span>
