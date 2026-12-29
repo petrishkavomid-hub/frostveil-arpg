@@ -1,0 +1,118 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+  <title>Frostveil: Rune Hunter</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+  <!-- Игровой холст -->
+  <canvas id="gameCanvas"></canvas>
+
+  <!-- Главное меню -->
+  <div id="main-menu" class="overlay active">
+    <div class="menu-card">
+      <div class="studio-badge">STEALTH INTERACTIVE</div>
+      <h1 class="game-title">FROSTVEIL</h1>
+      <div class="game-subtitle">RUNE HUNTER</div>
+
+      <button id="btn-play" class="btn-primary">ИГРАТЬ</button>
+
+      <a href="https://t.me" target="_blank" class="btn-tg">
+        <svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor">
+          <path d="M11.944 0A12 12 0 0 0 0 12a12 12 0 0 0 12 12 12 12 0 0 0 12-12A12 12 0 0 0 12 0a12 12 0 0 0-.056 0zm4.962 7.224c.1-.002.321.023.465.14a.506.506 0 0 1 .171.325c.016.093.036.306.02.472-.18 1.898-.962 6.502-1.36 8.627-.168.9-.499 1.201-.82 1.23-.696.065-1.225-.46-1.9-.902-1.056-.693-1.653-1.124-2.678-1.8-1.185-.78-.417-1.21.258-1.91.177-.184 3.247-2.977 3.307-3.23.007-.032.014-.15-.056-.212s-.174-.041-.249-.024c-.106.024-1.793 1.14-5.061 3.345-.48.33-.913.49-1.302.48-.428-.008-1.252-.241-1.865-.44-.752-.245-1.349-.374-1.297-.789.027-.216.325-.437.893-.663 3.498-1.524 5.83-2.529 6.998-3.014 3.332-1.386 4.025-1.627 4.476-1.635z"/>
+        </svg>
+        <span>Наш ТГК • Новости и идеи</span>
+      </a>
+
+      <div class="version-tag">v<span id="current-ver">1.0.0</span></div>
+    </div>
+  </div>
+
+  <!-- Окно автообновления (появляется само при выходе новой версии) -->
+  <div id="update-modal" class="overlay">
+    <div class="menu-card update-card">
+      <div class="studio-badge">ДОСТУПНО ОБНОВЛЕНИЕ</div>
+      <h2 id="update-title">Версия 1.1.0</h2>
+      <p id="update-notes">Новые руны, враги и улучшения!</p>
+      <a id="btn-download-update" href="https://github.com" target="_blank" class="btn-primary">
+        ОБНОВИТЬ ИГРУ
+      </a>
+      <button id="btn-skip-update" class="btn-ghost">Позже</button>
+    </div>
+  </div>
+
+  <!-- Боевой интерфейс (HUD) -->
+  <div id="hud" class="hidden">
+    <div class="hud-top">
+      <div class="bars-box">
+        <div class="bar-wrap hp-wrap">
+          <div id="hp-bar" class="bar-fill hp-fill"></div>
+          <span id="hp-text">100 / 100</span>
+        </div>
+        <div class="bar-wrap mp-wrap">
+          <div id="mp-bar" class="bar-fill mp-fill"></div>
+          <span id="mp-text">100 / 100</span>
+        </div>
+        <div class="stats-line">
+          <span>LVL <b id="lvl-val">1</b></span>
+          <span>ЭТАЖ <b id="wave-val">1</b></span>
+          <span>ЗОЛОТО <b id="gold-val">0</b></span>
+        </div>
+      </div>
+
+      <div class="hud-actions">
+        <button id="btn-potion" class="hud-btn potion-btn" title="Зелье">🧪 <span id="potions-count">3</span></button>
+        <button id="btn-bag" class="hud-btn">🎒 Лут</button>
+        <button id="btn-pause" class="hud-btn">⏸</button>
+      </div>
+    </div>
+
+    <!-- Подсказка жестов-рун внизу -->
+    <div class="runes-guide">
+      <div class="rune-chip"><span>—</span> Рывок тени (15 MP)</div>
+      <div class="rune-chip"><span>◯</span> Ледяная нова (30 MP)</div>
+      <div class="rune-chip"><span>V</span> Удар молнии (25 MP)</div>
+    </div>
+  </div>
+
+  <!-- Окно инвентаря / экипировки -->
+  <div id="bag-modal" class="overlay">
+    <div class="menu-card bag-card">
+      <h2>СНАРЯЖЕНИЕ</h2>
+      <div class="equip-grid">
+        <div class="equip-slot">
+          <small>ОРУЖИЕ</small>
+          <div id="eq-weapon" class="item-name rarity-common">Ржавый клинок (+12 ATK)</div>
+        </div>
+        <div class="equip-slot">
+          <small>БРОНЯ</small>
+          <div id="eq-armor" class="item-name rarity-common">Кожаный плащ (+20 HP)</div>
+        </div>
+        <div class="equip-slot">
+          <small>РУНА</small>
+          <div id="eq-ring" class="item-name rarity-common">Осколок льда (+10% CRIT)</div>
+        </div>
+      </div>
+      <div class="total-stats" id="total-stats-text">Урон: 12 | Крит: 10% | Макс HP: 120</div>
+      <button id="btn-close-bag" class="btn-primary">ЗАКРЫТЬ</button>
+    </div>
+  </div>
+
+  <!-- Окно паузы / смерти -->
+  <div id="pause-modal" class="overlay">
+    <div class="menu-card">
+      <h2 id="pause-title">ПАУЗА</h2>
+      <p id="pause-desc">Игра на паузе</p>
+      <button id="btn-resume" class="btn-primary">ПРОДОЛЖИТЬ</button>
+      <a href="https://t.me" target="_blank" class="btn-tg">
+        <span>Подписаться на Stealth Interactive</span>
+      </a>
+    </div>
+  </div>
+
+  <script src="js/game.js"></script>
+</body>
+</html>
