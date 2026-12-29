@@ -1,0 +1,15 @@
+{
+  "appId": "com.stealthinteractive.frostveil",
+  "appName": "Frostveil: Rune Hunter",
+  "webDir": "www",
+  "bundledWebRuntime": false,
+  "server": {
+    "androidScheme": "https"
+  },
+  "plugins": {
+    "StatusBar": {
+      "style": "DARK",
+      "overlaysWebView": true
+    }
+  }
+}
