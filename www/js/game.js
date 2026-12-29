@@ -1,4 +1,4 @@
-const CURRENT_VERSION = "1.1.0";
+const CURRENT_VERSION = "1.2.0";
 const VERSION_URL = "https://githubusercontent.com";
 
 const canvas = document.getElementById("gameCanvas");
@@ -31,43 +31,10 @@ document.getElementById("btn-skip-update").onclick = () => {
   document.getElementById("update-modal").classList.remove("active");
 };
 
-const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
-function playSfx(type) {
-  try {
-    if (audioCtx.state === "suspended") audioCtx.resume();
-    const osc = audioCtx.createOscillator();
-    const gain = audioCtx.createGain();
-    osc.connect(gain);
-    gain.connect(audioCtx.destination);
-    const now = audioCtx.currentTime;
-
-    if (type === "hit") {
-      osc.type = "triangle";
-      osc.frequency.setValueAtTime(190, now);
-      osc.frequency.exponentialRampToValueAtTime(55, now + 0.08);
-      gain.gain.setValueAtTime(0.15, now);
-      gain.gain.exponentialRampToValueAtTime(0.01, now + 0.08);
-      osc.start(now); osc.stop(now + 0.08);
-    } else if (type === "magic") {
-      osc.type = "sine";
-      osc.frequency.setValueAtTime(520, now);
-      osc.frequency.exponentialRampToValueAtTime(140, now + 0.25);
-      gain.gain.setValueAtTime(0.18, now);
-      gain.gain.exponentialRampToValueAtTime(0.01, now + 0.25);
-      osc.start(now); osc.stop(now + 0.25);
-    } else if (type === "coin") {
-      osc.type = "sine";
-      osc.frequency.setValueAtTime(880, now);
-      osc.frequency.setValueAtTime(1180, now + 0.05);
-      gain.gain.setValueAtTime(0.1, now);
-      gain.gain.exponentialRampToValueAtTime(0.01, now + 0.14);
-      osc.start(now); osc.stop(now + 0.14);
-    }
-  } catch (e) {}
-}
 let gameState = "MENU";
 let shakeTime = 0;
 let shakePower = 0;
+let frameTime = 0;
 
 function addShake(power, time = 10) {
   shakePower = Math.max(shakePower, power);
@@ -75,23 +42,22 @@ function addShake(power, time = 10) {
 }
 
 const CLASSES = {
-  warrior: { hp: 150, mp: 80, atk: 16, speed: 3.5, range: 44, color: "#0ea5e9" },
-  mage: { hp: 100, mp: 140, atk: 18, speed: 3.4, range: 190, color: "#a855f7" },
-  hunter: { hp: 120, mp: 100, atk: 14, speed: 4.2, range: 170, color: "#10b981" }
+  warrior: { hp: 150, mp: 80, atk: 16, speed: 3.6, range: 46, color: "#0ea5e9" },
+  mage: { hp: 100, mp: 140, atk: 18, speed: 3.4, range: 195, color: "#a855f7" },
+  hunter: { hp: 120, mp: 100, atk: 14, speed: 4.3, range: 175, color: "#10b981" }
 };
 
 let selectedClass = "warrior";
-
 const player = {
   x: 0, y: 0, tx: 0, ty: 0,
-  radius: 16, speed: 3.5, range: 44, color: "#0ea5e9",
+  radius: 16, speed: 3.6, range: 46, color: "#0ea5e9",
   hp: 150, maxHp: 150, mp: 80, maxMp: 80,
   lvl: 1, xp: 0, nextXp: 60,
   gold: 0, potions: 3, bestWave: 1,
   bonusAtk: 0, bonusHp: 0,
   baseAtk: 16, critChance: 0.1,
   attackCooldown: 0, swingAnim: 0, invuln: 0,
-  targetEnemy: null,
+  isMoving: false, targetEnemy: null,
   equip: {
     weapon: { name: "Ржавый клинок", stat: 14, rarity: "common" },
     armor: { name: "Кожаный плащ", stat: 20, rarity: "common" },
@@ -100,14 +66,13 @@ const player = {
 };
 
 function saveGame() {
-  const data = {
+  localStorage.setItem("frostveil_save", JSON.stringify({
     selectedClass,
     lvl: player.lvl, xp: player.xp, nextXp: player.nextXp,
     gold: player.gold, potions: player.potions, bestWave: player.bestWave,
     bonusAtk: player.bonusAtk, bonusHp: player.bonusHp,
     equip: player.equip
-  };
-  localStorage.setItem("frostveil_save", JSON.stringify(data));
+  }));
 }
 
 function loadGame() {
@@ -156,23 +121,24 @@ let particles = [];
 let floatingTexts = [];
 let lootDrops = [];
 let lightnings = [];
+let props = [];
 let wave = 1;
 let waveClearTimer = 0;
 
-// Напарники (Танк-страж и Жрица-целитель)
 const allies = [
-  { role: "tank", x: -30, y: 20, radius: 13, color: "#38bdf8", cd: 0 },
-  { role: "healer", x: 30, y: 20, radius: 12, color: "#4ade80", cd: 0 }
+  { role: "tank", x: -35, y: 20, radius: 13, color: "#38bdf8", cd: 0 },
+  { role: "healer", x: 35, y: 20, radius: 12, color: "#4ade80", cd: 0 }
 ];
 
 const pillars = Array.from({ length: 14 }, (_, i) => {
   const angle = (Math.PI * 2 * i) / 14;
   const dist = 340 + (i % 2) * 180;
-  return { x: Math.cos(angle) * dist, y: Math.sin(angle) * dist, r: 22 };
+  return { x: Math.cos(angle) * dist, y: Math.sin(angle) * dist };
 });
 
 function spawnWave(num) {
   enemies = [];
+  props = [];
   const isBossWave = num % 5 === 0;
   const count = isBossWave ? 4 : Math.min(18, 4 + num * 2);
 
@@ -180,7 +146,6 @@ function spawnWave(num) {
     const angle = (Math.PI * 2 * i) / count + Math.random() * 0.4;
     const dist = 260 + Math.random() * 160;
     const isBoss = isBossWave && i === 0;
-
     enemies.push({
       x: player.x + Math.cos(angle) * dist,
       y: player.y + Math.sin(angle) * dist,
@@ -192,7 +157,19 @@ function spawnWave(num) {
       atkCd: 0, freezeTimer: 0, hitFlash: 0, isBoss
     });
   }
-  addFloatingText(player.x, player.y - 50, isBossWave ? `ЭТАЖ ${num}: БОСС!` : `ЭТАЖ ${num}`, "#38bdf8", 18);
+
+  // Бочки и сундуки на этаже
+  for (let i = 0; i < 6; i++) {
+    const a = Math.random() * Math.PI * 2;
+    const d = 140 + Math.random() * 260;
+    props.push({
+      x: player.x + Math.cos(a) * d,
+      y: player.y + Math.sin(a) * d,
+      type: i === 0 ? "chest" : "barrel",
+      hp: 1
+    });
+  }
+  addFloatingText(player.x, player.y - 55, isBossWave ? `ЭТАЖ ${num}: БОСС!` : `ЭТАЖ ${num}`, "#38bdf8", 18);
 }
 
 function addFloatingText(x, y, text, color = "#fff", size = 14) {
@@ -252,9 +229,9 @@ function damageEnemy(e, rawDmg, forceCrit = false, color = "#fff") {
   const dmg = Math.round(rawDmg * (isCrit ? 1.85 : 1));
   e.hp -= dmg;
   e.hitFlash = 6;
-  playSfx("hit");
+  AudioSys.play("hit");
 
-  addFloatingText(e.x + (Math.random() - 0.5) * 16, e.y - e.radius - 6, isCrit ? `${dmg}!` : `${dmg}`, isCrit ? "#fbbf24" : color, isCrit ? 18 : 13);
+  addFloatingText(e.x + (Math.random() - 0.5) * 16, e.y - e.radius - 10, isCrit ? `${dmg}!` : `${dmg}`, isCrit ? "#fbbf24" : color, isCrit ? 18 : 13);
   spawnParticles(e.x, e.y, isCrit ? "#fbbf24" : "#7dd3fc", isCrit ? 12 : 6, 3);
 
   if (e.hp <= 0) {
@@ -274,12 +251,43 @@ function damageEnemy(e, rawDmg, forceCrit = false, color = "#fff") {
       recalcStats();
       player.hp = player.maxHp;
       player.mp = player.maxMp;
-      addFloatingText(player.x, player.y - 40, "НОВЫЙ УРОВЕНЬ!", "#fbbf24", 18);
+      addFloatingText(player.x, player.y - 45, "НОВЫЙ УРОВЕНЬ!", "#fbbf24", 18);
       spawnParticles(player.x, player.y, "#fbbf24", 28, 5);
     }
     saveGame();
   }
 }
+// Виртуальный джойстик
+let joyDX = 0, joyDY = 0, joyActive = false;
+const joyZone = document.getElementById("joystick-zone");
+const joyStick = document.getElementById("joystick-stick");
+
+joyZone.addEventListener("touchstart", (e) => { e.stopPropagation(); joyActive = true; updateJoy(e.touches[0]); });
+joyZone.addEventListener("touchmove", (e) => { e.stopPropagation(); if (joyActive) updateJoy(e.touches[0]); });
+joyZone.addEventListener("touchend", (e) => {
+  e.stopPropagation();
+  joyActive = false; joyDX = 0; joyDY = 0;
+  joyStick.style.transform = "translate(0px, 0px)";
+});
+
+function updateJoy(touch) {
+  const rect = joyZone.getBoundingClientRect();
+  const cx = rect.left + rect.width / 2;
+  const cy = rect.top + rect.height / 2;
+  let dx = touch.clientX - cx;
+  let dy = touch.clientY - cy;
+  const dist = Math.hypot(dx, dy);
+  const maxR = 38;
+  if (dist > maxR) { dx = (dx / dist) * maxR; dy = (dy / dist) * maxR; }
+  joyStick.style.transform = `translate(${dx}px, ${dy}px)`;
+  joyDX = dx / maxR;
+  joyDY = dy / maxR;
+  player.targetEnemy = null;
+  player.tx = player.x;
+  player.ty = player.y;
+}
+
+// Жесты и тапы по экрану
 let gesturePoints = [];
 let isPointerDown = false;
 
@@ -302,25 +310,15 @@ canvas.addEventListener("pointerup", (e) => {
   if (!isPointerDown || gameState !== "PLAYING") return;
   isPointerDown = false;
 
-  if (gesturePoints.length < 2) {
-    handleTap(e.clientX, e.clientY);
-    gesturePoints = [];
-    return;
-  }
+  if (gesturePoints.length < 2) { handleTap(e.clientX, e.clientY); gesturePoints = []; return; }
 
   let totalLen = 0;
   for (let i = 1; i < gesturePoints.length; i++) {
     totalLen += Math.hypot(gesturePoints[i].x - gesturePoints[i - 1].x, gesturePoints[i].y - gesturePoints[i - 1].y);
   }
+  if (totalLen < 45) { handleTap(e.clientX, e.clientY); gesturePoints = []; return; }
 
-  if (totalLen < 45) {
-    handleTap(e.clientX, e.clientY);
-    gesturePoints = [];
-    return;
-  }
-
-  const start = gesturePoints[0];
-  const end = gesturePoints[gesturePoints.length - 1];
+  const start = gesturePoints[0], end = gesturePoints[gesturePoints.length - 1];
   const directDist = Math.hypot(end.x - start.x, end.y - start.y);
 
   if (directDist < totalLen * 0.42 && totalLen > 120) castFrostNova();
@@ -332,27 +330,21 @@ canvas.addEventListener("pointerup", (e) => {
 
 function handleTap(cx, cy) {
   const world = getWorldPos(cx, cy);
-  let clickedEnemy = null;
   for (const en of enemies) {
-    if (Math.hypot(en.x - world.x, en.y - world.y) <= en.radius + 26) {
-      clickedEnemy = en;
-      break;
+    if (Math.hypot(en.x - world.x, en.y - world.y) <= en.radius + 28) {
+      player.targetEnemy = en;
+      return;
     }
   }
-  if (clickedEnemy) {
-    player.targetEnemy = clickedEnemy;
-  } else {
-    player.targetEnemy = null;
-    player.tx = world.x;
-    player.ty = world.y;
-    spawnParticles(world.x, world.y, "#38bdf8", 5, 1.8);
-  }
+  player.targetEnemy = null;
+  player.tx = world.x;
+  player.ty = world.y;
+  spawnParticles(world.x, world.y, "#38bdf8", 5, 1.8);
 }
-
 function castShadowDash(dx, dy) {
   if (player.mp < 15) { addFloatingText(player.x, player.y - 30, "Мало маны!", "#94a3b8", 13); return; }
   player.mp -= 15;
-  playSfx("magic");
+  AudioSys.play("magic");
   const len = Math.hypot(dx, dy) || 1;
   const oldX = player.x, oldY = player.y;
   player.x += (dx / len) * 165;
@@ -372,7 +364,7 @@ function castShadowDash(dx, dy) {
 function castFrostNova() {
   if (player.mp < 30) { addFloatingText(player.x, player.y - 30, "Мало маны!", "#94a3b8", 13); return; }
   player.mp -= 30;
-  playSfx("magic");
+  AudioSys.play("magic");
   addShake(8, 12);
   spawnParticles(player.x, player.y, "#38bdf8", 38, 6);
   for (const en of enemies) {
@@ -387,7 +379,7 @@ function castChainLightning() {
   if (player.mp < 25) { addFloatingText(player.x, player.y - 30, "Мало маны!", "#94a3b8", 13); return; }
   if (enemies.length === 0) return;
   player.mp -= 25;
-  playSfx("magic");
+  AudioSys.play("magic");
   addShake(7, 10);
   const targets = [...enemies].sort((a, b) => Math.hypot(a.x - player.x, a.y - player.y) - Math.hypot(b.x - player.x, b.y - player.y)).slice(0, 4);
   let prevX = player.x, prevY = player.y;
@@ -397,6 +389,16 @@ function castChainLightning() {
     prevX = t.x; prevY = t.y;
   }
 }
+
+// Кнопки скиллов справа
+document.getElementById("sk-dash").onclick = (e) => {
+  e.stopPropagation();
+  const dx = joyDX !== 0 || joyDY !== 0 ? joyDX : 1;
+  const dy = joyDX !== 0 || joyDY !== 0 ? joyDY : 0;
+  castShadowDash(dx, dy);
+};
+document.getElementById("sk-nova").onclick = (e) => { e.stopPropagation(); castFrostNova(); };
+document.getElementById("sk-bolt").onclick = (e) => { e.stopPropagation(); castChainLightning(); };
 
 document.querySelectorAll(".class-btn").forEach(btn => {
   if (btn.dataset.class === selectedClass) btn.classList.add("active");
@@ -420,13 +422,12 @@ document.getElementById("btn-potion").onclick = () => {
     player.potions--;
     const heal = Math.round(player.maxHp * 0.45);
     player.hp = Math.min(player.maxHp, player.hp + heal);
-    playSfx("magic");
+    AudioSys.play("magic");
     addFloatingText(player.x, player.y - 30, `+${heal} HP`, "#4ade80", 16);
     spawnParticles(player.x, player.y, "#4ade80", 15, 3);
     saveGame();
   }
 };
-
 document.getElementById("btn-bag").onclick = () => {
   if (gameState !== "PLAYING") return;
   gameState = "PAUSED";
@@ -443,7 +444,7 @@ document.getElementById("upg-atk").onclick = () => {
     player.gold -= 50;
     player.bonusAtk += 5;
     recalcStats();
-    playSfx("coin");
+    AudioSys.play("coin");
     saveGame();
   }
 };
@@ -454,7 +455,7 @@ document.getElementById("upg-hp").onclick = () => {
     player.bonusHp += 25;
     player.hp += 25;
     recalcStats();
-    playSfx("coin");
+    AudioSys.play("coin");
     saveGame();
   }
 };
@@ -466,7 +467,7 @@ document.getElementById("buy-chest").onclick = () => {
     if (drop.item.stat > player.equip[drop.slot].stat) player.equip[drop.slot] = drop.item;
     else player.bonusAtk += 4;
     recalcStats();
-    playSfx("coin");
+    AudioSys.play("coin");
     saveGame();
   }
 };
@@ -501,6 +502,7 @@ function startNewRun() {
   gameState = "PLAYING";
   spawnWave(wave);
 }
+
 function updateHUD() {
   document.getElementById("hp-bar").style.width = `${Math.max(0, (player.hp / player.maxHp) * 100)}%`;
   document.getElementById("hp-text").textContent = `${Math.ceil(player.hp)} / ${player.maxHp}`;
@@ -511,10 +513,10 @@ function updateHUD() {
   document.getElementById("gold-val").textContent = player.gold;
   document.getElementById("potions-count").textContent = player.potions;
 }
-
 function update() {
   if (gameState !== "PLAYING") return;
 
+  frameTime++;
   player.mp = Math.min(player.maxMp, player.mp + 0.16);
   if (player.invuln > 0) player.invuln--;
   if (player.attackCooldown > 0) player.attackCooldown--;
@@ -522,39 +524,71 @@ function update() {
 
   if (player.targetEnemy && player.targetEnemy.hp <= 0) player.targetEnemy = null;
 
-  let destX = player.targetEnemy ? player.targetEnemy.x : player.tx;
-  let destY = player.targetEnemy ? player.targetEnemy.y : player.ty;
-  let stopDist = player.targetEnemy ? player.radius + player.targetEnemy.radius + player.range : 6;
-  const dist = Math.hypot(destX - player.x, destY - player.y);
+  // Движение от джойстика или по тапу
+  if (joyActive && (joyDX !== 0 || joyDY !== 0)) {
+    player.x += joyDX * player.speed;
+    player.y += joyDY * player.speed;
+    player.isMoving = true;
+  } else {
+    let destX = player.targetEnemy ? player.targetEnemy.x : player.tx;
+    let destY = player.targetEnemy ? player.targetEnemy.y : player.ty;
+    let stopDist = player.targetEnemy ? player.radius + player.targetEnemy.radius + player.range : 6;
+    const dist = Math.hypot(destX - player.x, destY - player.y);
 
-  if (dist > stopDist) {
-    player.x += ((destX - player.x) / dist) * player.speed;
-    player.y += ((destY - player.y) / dist) * player.speed;
-  } else if (player.targetEnemy && player.attackCooldown <= 0) {
-    player.attackCooldown = selectedClass === "hunter" ? 20 : 26;
-    player.swingAnim = 10;
-    if (selectedClass === "warrior") {
-      damageEnemy(player.targetEnemy, player.baseAtk);
+    if (dist > stopDist) {
+      player.x += ((destX - player.x) / dist) * player.speed;
+      player.y += ((destY - player.y) / dist) * player.speed;
+      player.isMoving = true;
     } else {
-      const ang = Math.atan2(player.targetEnemy.y - player.y, player.targetEnemy.x - player.x);
-      projectiles.push({
-        x: player.x, y: player.y,
-        vx: Math.cos(ang) * 8.5, vy: Math.sin(ang) * 8.5,
-        dmg: player.baseAtk, color: player.color, life: 45
-      });
+      player.isMoving = false;
     }
   }
 
-  if (!player.targetEnemy && player.attackCooldown <= 0) {
+  // Атака по цели или ближайшему врагу в радиусе
+  if (!player.targetEnemy) {
     for (const en of enemies) {
-      if (Math.hypot(en.x - player.x, en.y - player.y) <= player.radius + en.radius + player.range + 15) {
+      if (Math.hypot(en.x - player.x, en.y - player.y) <= player.radius + en.radius + player.range + 20) {
         player.targetEnemy = en;
         break;
       }
     }
   }
 
-  // Снаряды мага и охотника
+  if (player.targetEnemy && player.attackCooldown <= 0) {
+    const dToTarget = Math.hypot(player.targetEnemy.x - player.x, player.targetEnemy.y - player.y);
+    if (dToTarget <= player.radius + player.targetEnemy.radius + player.range + 15) {
+      player.attackCooldown = selectedClass === "hunter" ? 20 : 26;
+      player.swingAnim = 10;
+      if (selectedClass === "warrior") {
+        damageEnemy(player.targetEnemy, player.baseAtk);
+      } else {
+        const ang = Math.atan2(player.targetEnemy.y - player.y, player.targetEnemy.x - player.x);
+        projectiles.push({
+          x: player.x, y: player.y,
+          vx: Math.cos(ang) * 8.5, vy: Math.sin(ang) * 8.5,
+          dmg: player.baseAtk, color: player.color, life: 45
+        });
+      }
+    }
+  }
+
+  // Разбивание бочек и сундуков при касании или ударе
+  for (let i = props.length - 1; i >= 0; i--) {
+    const pr = props[i];
+    if (Math.hypot(pr.x - player.x, pr.y - player.y) < 34) {
+      AudioSys.play("break");
+      spawnParticles(pr.x, pr.y, pr.type === "chest" ? "#fbbf24" : "#92400e", 16, 4);
+      if (pr.type === "chest") {
+        rollLoot(pr.x, pr.y, true);
+        addFloatingText(pr.x, pr.y - 20, "СУНДУК ОТКРЫТ!", "#fbbf24", 15);
+      } else {
+        lootDrops.push({ x: pr.x, y: pr.y, type: "gold", amount: 6 + wave * 2 });
+      }
+      props.splice(i, 1);
+    }
+  }
+
+  // Снаряды
   for (let i = projectiles.length - 1; i >= 0; i--) {
     const pr = projectiles[i];
     pr.x += pr.vx; pr.y += pr.vy; pr.life--;
@@ -562,13 +596,11 @@ function update() {
     for (const en of enemies) {
       if (Math.hypot(en.x - pr.x, en.y - pr.y) < en.radius + 8) {
         damageEnemy(en, pr.dmg, false, pr.color);
-        hit = true;
-        break;
+        hit = true; break;
       }
     }
     if (hit || pr.life <= 0) projectiles.splice(i, 1);
   }
-
   // Напарники: Танк и Жрица
   for (const al of allies) {
     if (al.cd > 0) al.cd--;
@@ -595,6 +627,7 @@ function update() {
       }
     }
   }
+
   for (let i = enemies.length - 1; i >= 0; i--) {
     const en = enemies[i];
     if (en.hp <= 0) { enemies.splice(i, 1); continue; }
@@ -628,7 +661,7 @@ function update() {
     const d = Math.hypot(drop.x - player.x, drop.y - player.y);
     if (d < 95) { drop.x += (player.x - drop.x) * 0.14; drop.y += (player.y - drop.y) * 0.14; }
     if (d < 24) {
-      playSfx("coin");
+      AudioSys.play("coin");
       if (drop.type === "gold") {
         player.gold += drop.amount;
         addFloatingText(player.x, player.y - 20, `+${drop.amount} G`, "#fbbf24", 12);
@@ -673,55 +706,54 @@ function draw() {
   if (shakeTime > 0) shakeTime--;
   ctx.translate(width / 2 - player.x + sx, height / 2 - player.y + sy);
 
-  const gs = 64;
-  ctx.strokeStyle = "rgba(56, 189, 248, 0.06)";
-  for (let x = Math.floor((player.x - width / 2) / gs) * gs; x < player.x + width / 2 + gs; x += gs) {
-    ctx.beginPath(); ctx.moveTo(x, player.y - height / 2); ctx.lineTo(x, player.y + height / 2); ctx.stroke();
-  }
-  for (let y = Math.floor((player.y - height / 2) / gs) * gs; y < player.y + height / 2 + gs; y += gs) {
-    ctx.beginPath(); ctx.moveTo(player.x - width / 2, y); ctx.lineTo(player.x + width / 2, y); ctx.stroke();
-  }
+  // Каменный пол подземелья
+  Sprites.drawFloor(ctx, player, width, height);
 
+  // Колонны с живыми факелами
   for (const pil of pillars) {
-    ctx.fillStyle = "#0b1424"; ctx.strokeStyle = "rgba(56, 189, 248, 0.25)";
-    ctx.beginPath(); ctx.arc(pil.x, pil.y, pil.r, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    Sprites.drawTorchPillar(ctx, pil.x, pil.y, frameTime);
   }
 
+  // Бочки и сундуки
+  for (const pr of props) {
+    Sprites.drawProp(ctx, pr);
+  }
+
+  // Лут со световыми лучами
   for (const drop of lootDrops) {
-    ctx.fillStyle = drop.type === "gold" ? "#fbbf24" : drop.color;
-    ctx.beginPath(); ctx.arc(drop.x, drop.y, drop.type === "gold" ? 4 : 6, 0, Math.PI * 2); ctx.fill();
+    if (drop.type === "gold") {
+      ctx.fillStyle = "#fbbf24";
+      ctx.beginPath(); ctx.arc(drop.x, drop.y, 4, 0, Math.PI * 2); ctx.fill();
+    } else {
+      const beam = ctx.createLinearGradient(drop.x, drop.y, drop.x, drop.y - 42);
+      beam.addColorStop(0, drop.color); beam.addColorStop(1, "transparent");
+      ctx.fillStyle = beam; ctx.fillRect(drop.x - 3, drop.y - 42, 6, 42);
+      ctx.fillStyle = drop.color;
+      ctx.beginPath(); ctx.arc(drop.x, drop.y, 6, 0, Math.PI * 2); ctx.fill();
+    }
   }
 
+  // Напарники
   for (const al of allies) {
     ctx.fillStyle = al.color;
     ctx.beginPath(); ctx.arc(al.x, al.y, al.radius, 0, Math.PI * 2); ctx.fill();
   }
 
+  // Снаряды
   for (const pr of projectiles) {
     ctx.fillStyle = pr.color;
+    ctx.shadowColor = pr.color; ctx.shadowBlur = 8;
     ctx.beginPath(); ctx.arc(pr.x, pr.y, 5, 0, Math.PI * 2); ctx.fill();
+    ctx.shadowBlur = 0;
   }
 
+  // Враги и босс
   for (const en of enemies) {
-    ctx.save(); ctx.translate(en.x, en.y);
-    if (player.targetEnemy === en) {
-      ctx.strokeStyle = "#f43f5e"; ctx.beginPath(); ctx.arc(0, 0, en.radius + 6, 0, Math.PI * 2); ctx.stroke();
-    }
-    ctx.fillStyle = en.hitFlash > 0 ? "#fff" : en.freezeTimer > 0 ? "#38bdf8" : en.isBoss ? "#7e22ce" : "#1e293b";
-    ctx.beginPath(); ctx.arc(0, 0, en.radius, 0, Math.PI * 2); ctx.fill();
-    const bw = en.radius * 2.2;
-    ctx.fillStyle = "#f43f5e"; ctx.fillRect(-bw / 2, -en.radius - 12, bw * Math.max(0, en.hp / en.maxHp), 4);
-    ctx.restore();
+    Sprites.drawEnemy(ctx, en, player.targetEnemy === en, frameTime);
   }
 
-  ctx.save(); ctx.translate(player.x, player.y);
-  ctx.fillStyle = player.invuln > 0 ? "#c084fc" : player.color;
-  ctx.beginPath(); ctx.arc(0, 0, player.radius, 0, Math.PI * 2); ctx.fill();
-  if (player.swingAnim > 0 && selectedClass === "warrior") {
-    ctx.strokeStyle = "#e0f2fe"; ctx.lineWidth = 4;
-    ctx.beginPath(); ctx.arc(0, 0, player.radius + 16, -0.8, 0.8); ctx.stroke();
-  }
-  ctx.restore();
+  // Герой
+  Sprites.drawHero(ctx, player, selectedClass, frameTime);
 
   for (const l of lightnings) {
     ctx.strokeStyle = `rgba(125, 211, 252, ${l.life / 14})`; ctx.lineWidth = 3;
